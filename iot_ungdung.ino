@@ -59,7 +59,7 @@ const char* rootCACertificate =
 #define SOIL_SENSOR_PIN  34
 #define RELAY_PUMP_PIN   4
 #define SERVO_PIN        13
-#define FAN_PIN          33
+#define FAN_PIN          26
 #define DHT_PIN          14
 #define AIR_QUALITY_PIN 35
 #define DHTTYPE DHT22
@@ -96,6 +96,7 @@ float getPPM(float Rs, float a, float b) {
 String ssid, password;
 bool wifiConnected = false;
 unsigned long lastSend = 0;
+bool servoOpened = false;
 
 // MQTT JSON
 void publishJSON(const char* topic, const char* device, float value) {
@@ -141,10 +142,20 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     digitalWrite(FAN_PIN, msg == "1");
 
   if (String(topic).endsWith("/cung_cap_thuc_an/action")) {
-    feeder.write(90);
-    delay(2000);
-    feeder.write(0);
+
+  if (msg == "1" && !servoOpened) {
+    feeder.write(90);        // MỞ
+    servoOpened = true;
+    Serial.println("🟢 Servo OPEN");
   }
+
+  if (msg == "0" && servoOpened) {
+    feeder.write(0);         // ĐÓNG
+    servoOpened = false;
+    Serial.println("🔴 Servo CLOSE");
+  }
+}
+
 }
 
 // MQTT CONNECT
@@ -194,11 +205,13 @@ void setup() {
   pinMode(FAN_PIN, OUTPUT);
   pinMode(LIGHT_SENSOR_PIN, INPUT);
 
-  digitalWrite(RELAY_PUMP_PIN, HIGH);
+  digitalWrite(RELAY_PUMP_PIN, LOW);
+  digitalWrite(FAN_PIN, HIGH);
 
   feeder.setPeriodHertz(50);      // Servo chuẩn 50Hz
 feeder.attach(SERVO_PIN, 500, 2400);
   feeder.write(0);
+  servoOpened = false;
   dht.begin();
 
   preferences.begin("config", true);
